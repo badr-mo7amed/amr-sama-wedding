@@ -474,7 +474,7 @@
                         </div>
 
                         <!-- زر الإرسال -->
-                        <button type="submit"
+                        <button type="submit" id="rsvpSubmitBtn"
                             class="w-full py-3 rounded-xl bg-gradient-to-l from-gold-dark via-gold to-gold-dark text-white font-bold text-sm shadow-md hover:opacity-95 transition cursor-pointer">
                             إرسال التأكيد والتهنئة ✨
                         </button>
@@ -502,7 +502,7 @@
                             <span id="syncStatusBadge" class="text-[11px] text-gold-dark font-medium">جاهز للتسجيل ✨</span>
                         </div>
                         <div id="wishesList" class="space-y-2.5 max-h-60 overflow-y-auto pr-1">
-                            <!-- تُملأ تلقائياً عبر قاعدة البيانات السحابية -->
+                            <!-- تُملأ تلقائياً -->
                         </div>
                     </div>
                 </section>
@@ -563,7 +563,8 @@
             venue: 'المجمع الملكي (البيطاش - الإسكندرية)',
             address: 'طريق الإسكندرية - مرسى مطروح، الدخيلة، قسم الدخيلة، البيطاش، محافظة الإسكندرية',
             eventDateISO: '2027-01-30T19:00:00',
-            storageKey: 'amr_sama_wedding_wishes_v1'
+            storageKey: 'amr_sama_wedding_wishes_v1',
+            web3FormsKey: '9e97f90f-9c94-496a-84ad-a0b420945030'
         };
 
         let isDoorsOpened = false;
@@ -800,8 +801,9 @@
             }).join('');
         }
 
-        function handleRsvpSubmit(event) {
+        async function handleRsvpSubmit(event) {
             event.preventDefault();
+            const submitBtn = document.getElementById('rsvpSubmitBtn');
             try {
                 const nameInput = document.getElementById('guestName');
                 const messageInput = document.getElementById('guestMessage');
@@ -818,6 +820,11 @@
                 const guests = attendance === 'attending' && guestsInput ? guestsInput.value : '0';
                 const message = messageInput ? messageInput.value.trim() : '';
 
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = 'جاري الإرسال... ⏳';
+                }
+
                 const entry = {
                     name,
                     attendance,
@@ -825,6 +832,30 @@
                     message,
                     createdAt: new Date().toISOString()
                 };
+
+                // إرسال البيانات مباشرة إلى Web3Forms لتصلك على البريد الإلكتروني
+                const statusText = attendance === 'attending'
+                    ? `سيحضر بكل سرور (عدد الأفراد: ${guests})`
+                    : 'اعتذر عن الحضور';
+
+                const response = await fetch('https://api.web3forms.com/submit', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        access_key: INVITATION_CONFIG.web3FormsKey,
+                        subject: `تأكيد حضور وتهنئة زفاف عمرو وسما - من: ${name}`,
+                        from_name: 'دعوة زفاف عمرو وسما',
+                        'الاسم_الكريم': name,
+                        'حالة_الحضور': statusText,
+                        'عدد_الأفراد': guests,
+                        'رسالة_التهنئة': message || '(بدون رسالة نصية)'
+                    })
+                });
+
+                const result = await response.json();
 
                 wishesData.unshift(entry);
                 localStorage.setItem(INVITATION_CONFIG.storageKey, JSON.stringify(wishesData));
@@ -836,16 +867,25 @@
 
                 if (thankYouText) {
                     thankYouText.textContent = attendance === 'attending'
-                        ? `أهلاً بك يا ${name}، تم تسجيل حضورك (${guests} أفراد) بكل سرور.`
-                        : `شكراً لتواصلك يا ${name}، تم تسجيل اعتذارك ودعواتنا لكم بكل خير.`;
+                        ? `أهلاً بك يا ${name}، تم إرسال تأكيد حضورك (${guests} أفراد) للعروسين بكل سرور.`
+                        : `شكراً لتواصلك يا ${name}، تم إرسال رسالتك للعروسين ودعواتنا لكم بكل خير.`;
                 }
                 if (formEl) formEl.classList.add('hidden');
                 if (thankYouCard) thankYouCard.classList.remove('hidden');
 
-                showToast('تم إرسال تأكيدك بنجاح 💌');
+                if (result && result.success) {
+                    showToast('تم إرسال تأكيدك والتهنئة بنجاح 💌');
+                } else {
+                    showToast('تم حفظ ردك بنجاح ✨');
+                }
             } catch (err) {
                 console.error('RSVP submit error:', err);
-                showToast('حدث خطأ أثناء الحفظ');
+                showToast('تعذر الاتصال بالشبكة، يرجى المحاولة مرة أخرى');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'إرسال التأكيد والتهنئة ✨';
+                }
             }
         }
 
