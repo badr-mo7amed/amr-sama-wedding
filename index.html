@@ -838,24 +838,27 @@
                     ? `سيحضر بكل سرور (عدد الأفراد: ${guests})`
                     : 'اعتذر عن الحضور';
 
+                const formData = new FormData();
+                formData.append('access_key', INVITATION_CONFIG.web3FormsKey);
+                formData.append('subject', `تأكيد حضور وتهنئة زفاف عمرو وسما - من: ${name}`);
+                formData.append('from_name', 'دعوة زفاف عمرو وسما');
+                formData.append('name', name);
+                formData.append('attendance', statusText);
+                formData.append('guests', guests);
+                formData.append('message', message || '(بدون رسالة نصية)');
+
                 const response = await fetch('https://api.web3forms.com/submit', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        access_key: INVITATION_CONFIG.web3FormsKey,
-                        subject: `تأكيد حضور وتهنئة زفاف عمرو وسما - من: ${name}`,
-                        from_name: 'دعوة زفاف عمرو وسما',
-                        'الاسم_الكريم': name,
-                        'حالة_الحضور': statusText,
-                        'عدد_الأفراد': guests,
-                        'رسالة_التهنئة': message || '(بدون رسالة نصية)'
-                    })
+                    body: formData
                 });
 
                 const result = await response.json();
+
+                if (!result || !result.success) {
+                    console.error('Web3Forms error:', result);
+                    showToast((result && result.message) ? result.message : 'تعذر الإرسال، تأكد من إعدادات Web3Forms');
+                    return;
+                }
 
                 wishesData.unshift(entry);
                 localStorage.setItem(INVITATION_CONFIG.storageKey, JSON.stringify(wishesData));
@@ -873,11 +876,7 @@
                 if (formEl) formEl.classList.add('hidden');
                 if (thankYouCard) thankYouCard.classList.remove('hidden');
 
-                if (result && result.success) {
-                    showToast('تم إرسال تأكيدك والتهنئة بنجاح 💌');
-                } else {
-                    showToast('تم حفظ ردك بنجاح ✨');
-                }
+                showToast('تم إرسال تأكيدك والتهنئة بنجاح 💌');
             } catch (err) {
                 console.error('RSVP submit error:', err);
                 showToast('تعذر الاتصال بالشبكة، يرجى المحاولة مرة أخرى');
